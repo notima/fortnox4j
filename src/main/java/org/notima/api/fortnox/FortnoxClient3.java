@@ -1293,6 +1293,56 @@ public class FortnoxClient3 {
 	
 
 	/**
+	 * Creates or updates an account in the chart of accounts of a financial year.
+	 *
+	 * @param yearId			The id of the financial year, or 0 for the current one.
+	 * @param account			The account. Fields left null are not sent, so they're left as
+	 * 							they are when updating.
+	 * @param createNew			True to create (POST), false to update the account with the
+	 * 							account's number (PUT).
+	 * @return					The account, as Fortnox has it now.
+	 * @throws Exception		If something goes wrong.
+	 */
+	public Account setAccount(int yearId, Account account, boolean createNew) throws Exception {
+
+		if (account == null || account.getNumber() == null) throw new IllegalArgumentException("The account has no number");
+		String year = yearId != 0 ? "?financialyear=" + yearId : "";
+		Account body = account;
+		if (account.getUrl() != null) {
+			// The url is an attribute of what Fortnox returns, not to be sent back
+			body = new Account();
+			body.setNumber(account.getNumber());
+			body.setDescription(account.getDescription());
+			body.setActive(account.getActive());
+			body.setSRU(account.getSRU());
+			body.setVATCode(account.getVATCode());
+			body.setCostCenter(account.getCostCenter());
+			body.setCostCenterSettings(account.getCostCenterSettings());
+			body.setProject(account.getProject());
+			body.setProjectSettings(account.getProjectSettings());
+			body.setTransactionInformation(account.getTransactionInformation());
+			body.setTransactionInformationSettings(account.getTransactionInformationSettings());
+			body.setBalanceBroughtForward(account.getBalanceBroughtForward());
+		}
+
+		StringWriter xml = new StringWriter();
+		JAXB.marshal(body, xml);
+
+		StringBuffer out = createNew
+				? postFortnox("/accounts" + year, xml.getBuffer())
+				: putFortnox("/accounts/" + account.getNumber() + year, xml.getBuffer());
+
+		ErrorInformation e = checkIfError(out);
+		if (e == null) {
+			BufferedReader in = new BufferedReader(new InputStreamReader(new ByteArrayInputStream(out.toString().getBytes()), "UTF-8"));
+			return JAXB.unmarshal(in, Account.class);
+		} else {
+			throw new FortnoxException(e);
+		}
+
+	}
+
+	/**
 	 * Return preDefinedAccount with specific name.
 	 * 
 	 * @param pname			The name of the predefined account.
