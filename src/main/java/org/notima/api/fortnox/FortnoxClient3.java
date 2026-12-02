@@ -581,12 +581,23 @@ public class FortnoxClient3 {
 			logger.warn("Credentials for " + credentials.getOrgNo() + " will not be refreshed because they are locked.");
 			return credentials;
 		}
-		if(credentials.getLastRefresh() + (credentials.getExpiresIn() * 1000) < new Date().getTime()) {
-			logger.info("Refreshing credentials for " + credentials.getOrgNo());
-			credentials = FortnoxOAuth2Client.refreshAccessToken(getClientId(credentials), getClientSecret(credentials), credentials.getRefreshToken());
-			credentialsProvider.setCredentials(credentials);
+		if (!isExpired(credentials)) return credentials;
+		// Another client sharing the credentials may be refreshing them: the refresh token can be
+		// used once only, so read them again under the lock and refresh only if still needed.
+		try (java.io.Closeable lock = credentialsProvider.lockForRefresh()) {
+			FortnoxCredentials current = credentialsProvider.getCredentials();
+			if (current!=null) credentials = current;
+			if (isExpired(credentials) && !credentials.isRefreshLocked()) {
+				logger.info("Refreshing credentials for " + credentials.getOrgNo());
+				credentials = FortnoxOAuth2Client.refreshAccessToken(getClientId(credentials), getClientSecret(credentials), credentials.getRefreshToken());
+				credentialsProvider.setCredentials(credentials);
+			}
 		}
 		return credentials;
+	}
+
+	private static boolean isExpired(FortnoxCredentials credentials) {
+		return credentials.getLastRefresh() + (credentials.getExpiresIn() * 1000) < new Date().getTime();
 	}
 
 	private String getClientId(FortnoxCredentials credentials) {

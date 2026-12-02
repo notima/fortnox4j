@@ -54,6 +54,21 @@ public abstract class FortnoxCredentialsProvider {
     public abstract FortnoxCredentials getCredentials() throws Exception;
 
     /**
+     * Locks the credentials while the tokens are refreshed, so that two clients (threads or
+     * processes) sharing them don't both use the refresh token, which can be used once only.
+     * The caller reads the credentials again after taking the lock. No lock by default.
+     *
+     * @return				The lock, released when closed.
+     * @throws Exception	If the lock can't be taken.
+     */
+    public java.io.Closeable lockForRefresh() throws Exception {
+    	return new java.io.Closeable() {
+    		@Override
+    		public void close() {}
+    	};
+    }
+
+    /**
      * 
      * @return	All credentials for this client (including historic ones)
      * @throws Exception

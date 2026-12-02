@@ -1,15 +1,27 @@
 package org.notima.api.fortnox.oauth2;
 
+import java.io.Closeable;
 import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.FileReader;
-import java.io.FileWriter;
 import java.io.IOException;
+import java.io.OutputStreamWriter;
+import java.io.RandomAccessFile;
+import java.io.Writer;
 import java.lang.reflect.Type;
+import java.nio.channels.FileChannel;
+import java.nio.channels.FileLock;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.locks.ReentrantLock;
 
 import org.notima.api.fortnox.clients.FortnoxCredentials;
 
@@ -76,8 +88,13 @@ public class CredentialsFile {
     }
 
     public List<FortnoxCredentials> getKeyList() throws FileNotFoundException {
-        JsonReader reader = new JsonReader(new FileReader(file.getPath()));
-        keyList = gson.fromJson(reader, KEYS_TYPE);
+        try (JsonReader reader = new JsonReader(new FileReader(file.getPath()))) {
+        	keyList = gson.fromJson(reader, KEYS_TYPE);
+        } catch (FileNotFoundException e) {
+        	throw e;
+        } catch (IOException e) {
+        	throw new JsonIOException(e);
+        }
         if (keyList == null) {
         	keyList = new ArrayList<FortnoxCredentials>();
         }
@@ -88,10 +105,74 @@ public class CredentialsFile {
     	return file.getAbsolutePath();
     }
     
+    /**
+     * Writes the credentials to a temporary file that then replaces the file, so that another
+     * process reading the file never sees it half written.
+     */
     public void writeToFile() throws JsonIOException, IOException {
-    	FileWriter fileWriter = new FileWriter(file.getPath());
-        gson.toJson(keyList, fileWriter);
-        fileWriter.close();
+    	Path target = file.toPath().toAbsolutePath();
+    	Path tmp = Files.createTempFile(target.getParent(), file.getName(), ".tmp");
+    	try {
+    		restrictToOwner(tmp.toFile());
+    		try (Writer w = new OutputStreamWriter(Files.newOutputStream(tmp), StandardCharsets.UTF_8)) {
+    			gson.toJson(keyList, w);
+    		}
+    		try {
+    			Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+    		} catch (AtomicMoveNotSupportedException e) {
+    			Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
+    		}
+    	} finally {
+    		Files.deleteIfExists(tmp);
+    	}
+    }
+
+    /** One lock per credentials file within the JVM; a file lock only guards against other processes. */
+    private static final Map<String, ReentrantLock> LOCKS = new ConcurrentHashMap<String, ReentrantLock>();
+
+    /**
+     * Locks the file for a refresh of the tokens, against other threads and other processes (ie
+     * two applications using the same credentials). The refresh token can be used once only, so
+     * whoever refreshes must read the tokens, refresh and write them while holding the lock.
+     * The lock is a separate file next to this one ({@code <file>.lock}), since this one is replaced
+     * when written.
+     *
+     * @return				The lock, released when closed.
+     * @throws IOException	If the lock can't be taken.
+     */
+    public Closeable lock() throws IOException {
+    	final String key = file.getAbsolutePath();
+    	final ReentrantLock local = LOCKS.computeIfAbsent(key, k -> new ReentrantLock());
+    	local.lock();
+    	if (local.getHoldCount() > 1) {
+    		// Already held by this thread: the file lock too
+    		return local::unlock;
+    	}
+    	try {
+    		File lockFile = new File(key + ".lock");
+    		boolean created = !lockFile.exists();
+    		final RandomAccessFile raf = new RandomAccessFile(lockFile, "rw");
+    		if (created) restrictToOwner(lockFile);
+    		final FileChannel channel = raf.getChannel();
+    		final FileLock fileLock = channel.lock();
+    		return new Closeable() {
+    			private boolean closed;
+    			@Override
+    			public void close() throws IOException {
+    				if (closed) return;
+    				closed = true;
+    				try {
+    					fileLock.release();
+    					raf.close();
+    				} finally {
+    					local.unlock();
+    				}
+    			}
+    		};
+    	} catch (IOException | RuntimeException e) {
+    		local.unlock();
+    		throw e;
+    	}
     }
     
 }

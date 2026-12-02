@@ -82,6 +82,12 @@ public class FileCredentialsProvider extends FortnoxCredentialsProvider {
         return result;
     }
 
+    /** Locks the credentials file against other threads and processes (see {@link CredentialsFile#lock()}). */
+    @Override
+    public java.io.Closeable lockForRefresh() throws Exception {
+    	return file.lock();
+    }
+
     private void checkClientIdAndSecret(FortnoxCredentials cred) {
     	
     	if (cred==null) return;
