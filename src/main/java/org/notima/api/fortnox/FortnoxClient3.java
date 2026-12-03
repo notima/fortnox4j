@@ -656,14 +656,15 @@ public class FortnoxClient3 {
 	public Orders getOrders(String filter) throws Exception {
 		
 		Orders r = getOrders(filter, 0);
+		if (r.getOrderSubset()==null) r.setOrderSubset(new ArrayList<OrderSubset>());
 		int currentPage = 1;
-		int totalPages = r.getTotalPages();
+		int totalPages = r.getTotalPages()!=null ? r.getTotalPages() : 1;
 		while (currentPage<totalPages) {
 			// Pause not to exceed call limit
 			Thread.sleep(100);
 			Orders subset = getOrders(filter, currentPage+1);
-			r.getOrderSubset().addAll(subset.getOrderSubset());
-			currentPage = subset.getCurrentPage();
+			if (subset.getOrderSubset()!=null) r.getOrderSubset().addAll(subset.getOrderSubset());
+			currentPage = subset.getCurrentPage()!=null ? subset.getCurrentPage() : currentPage+1;
 		}
 		
 		return r;
@@ -672,7 +673,9 @@ public class FortnoxClient3 {
 	public Orders getOrders(String filter, int page) throws Exception {
 		
 		// Create request
-		String getStr = "/orders/" + (filter!=null&&filter.trim().length()>0 ? "?filter=" + filter.trim() : "");
+		// Include the filter word if the filter is not a search (containing key/values)
+		String filterWord = filter!=null && filter.contains("=") ? "" : "filter=";
+		String getStr = "/orders/" + (filter!=null&&filter.trim().length()>0 ? "?" + filterWord + filter.trim() : "");
 		String param = (page>0 ? ((filter!=null&&filter.trim().length()>0 ? "&" : "?") + "page=" + page) : null);
 		
 		StringBuffer result = callFortnox(getStr, param , null);
@@ -716,8 +719,9 @@ public class FortnoxClient3 {
 	/**
 	 * Gets all offers matching the filter, all pages.
 	 *
-	 * @param filter			A filter (see FortnoxConstants.FILTER_OFFER_*), or null for all. Further
-	 * 							query parameters may follow, ie {@code "notcompleted&fromdate=2026-01-01"}.
+	 * @param filter			A filter (see FortnoxConstants.FILTER_OFFER_*), or query parameters
+	 * 							(ie {@code "fromdate=2026-01-01&lastmodified=..."}, possibly
+	 * 							{@code "filter=notcompleted&..."}), or null for all.
 	 * @return					The offers.
 	 * @throws Exception		If something goes wrong.
 	 */
@@ -748,7 +752,9 @@ public class FortnoxClient3 {
 	 */
 	public Offers getOffers(String filter, int page) throws Exception {
 
-		String getStr = "/offers/" + (filter!=null&&filter.trim().length()>0 ? "?filter=" + filter.trim() : "");
+		// Include the filter word if the filter is not a search (containing key/values)
+		String filterWord = filter!=null && filter.contains("=") ? "" : "filter=";
+		String getStr = "/offers/" + (filter!=null&&filter.trim().length()>0 ? "?" + filterWord + filter.trim() : "");
 		String param = (page>0 ? ((filter!=null&&filter.trim().length()>0 ? "&" : "?") + "page=" + page) : null);
 
 		StringBuffer result = callFortnox(getStr, param , null);

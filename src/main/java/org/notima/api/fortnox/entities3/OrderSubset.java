@@ -13,7 +13,7 @@ public class OrderSubset implements OrderInterface {
 	private String	externalInvoiceReference1;
 	private String	externalInvoiceReference2;
 	private String	orderDate;
-	private int		project;
+	private String	project;
 	private double	total;
 
 	@XmlElement(name="Cancelled")
@@ -89,10 +89,10 @@ public class OrderSubset implements OrderInterface {
 	}
 	
 	@XmlElement(name="Project")
-	public int getProject() {
+	public String getProject() {
 		return project;
 	}
-	public void setProject(int project) {
+	public void setProject(String project) {
 		this.project = project;
 	}
 	
