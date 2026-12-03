@@ -309,6 +309,43 @@ public class FortnoxUtil {
 	}
 	
 	/**
+	 * Purges an offer from read-only fields, so that it can be written (ie when copying an offer
+	 * or updating one that was read).
+	 *
+	 * @param src		The offer to be purged. This record is changed and returned.
+	 * @return			The purged offer.
+	 */
+	public static org.notima.api.fortnox.entities3.Offer purgeOffer(org.notima.api.fortnox.entities3.Offer src) {
+		if (src==null) return null;
+		src.setAdministrationFeeVat(null);
+		src.setBasisTaxReduction(null);
+		src.setCancelled(null);
+		src.setContributionPercent(null);
+		src.setContributionValue(null);
+		src.setFreightVAT(null);
+		src.setGross(null);
+		src.setHouseWork(null);
+		src.setNet(null);
+		src.setOrderReference(null);
+		src.setInvoiceReference(null);
+		src.setOrganisationNumber(null);
+		src.setRoundOff(null);
+		src.setSent(null);
+		src.setTaxReduction(null);
+		src.setTotal(null);
+		src.setTotalToPay(null);
+		src.setTotalVAT(null);
+		if (src.getOfferRows()!=null && src.getOfferRows().getOfferRow()!=null) {
+			for (org.notima.api.fortnox.entities3.OfferRow r : src.getOfferRows().getOfferRow()) {
+				r.setContributionPercent(null);
+				r.setContributionValue(null);
+				r.setTotal(null);
+			}
+		}
+		return src;
+	}
+
+	/**
 	 * Purges an invoice from read-only fields and optional other fields.
 	 * Handy when copying an invoice.
 	 * 

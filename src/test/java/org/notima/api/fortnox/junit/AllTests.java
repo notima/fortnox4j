@@ -34,7 +34,8 @@ import org.junit.runners.Suite.SuiteClasses;
 		TestGetPreDefinedAccounts.class, TestGetRevenueAccountMap.class,
 		TestGetVoucher.class, TestRemoveNonAllowedCharacters.class,
 		TestSearch.class,
-		TestGetCurrency.class})
+		TestGetCurrency.class,
+		TestOfferXml.class})
 
 public class AllTests {
 

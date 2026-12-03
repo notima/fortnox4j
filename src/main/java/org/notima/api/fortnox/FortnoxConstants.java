@@ -63,6 +63,22 @@ public class FortnoxConstants {
 	public static final String ACTION_ORDER_EXTERNALPRINT = "externalprint";
 	public static final String ACTION_ORDER_PREVIEW = "preview";
 
+	public static final String ACTION_OFFER_CREATEINVOICE = "createinvoice";
+	public static final String ACTION_OFFER_CREATEORDER = "createorder";
+	public static final String ACTION_OFFER_CANCEL = "cancel";
+	public static final String ACTION_OFFER_EMAIL = "email";
+	public static final String ACTION_OFFER_PRINT = "print";
+	public static final String ACTION_OFFER_EXTERNALPRINT = "externalprint";
+	public static final String ACTION_OFFER_PREVIEW = "preview";
+
+	/** Filters of /3/offers. */
+	public static final String FILTER_OFFER_CANCELLED = "cancelled";
+	public static final String FILTER_OFFER_EXPIRED = "expired";
+	public static final String FILTER_OFFER_COMPLETED = "completed";
+	public static final String FILTER_OFFER_NOTCOMPLETED = "notcompleted";
+	public static final String FILTER_OFFER_ORDERCREATED = "ordercreated";
+	public static final String FILTER_OFFER_ORDERNOTCREATED = "ordernotcreated";
+
 	/**
 	 * Predefined accounts
 	 */

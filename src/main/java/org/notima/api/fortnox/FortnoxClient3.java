@@ -78,6 +78,10 @@ import org.notima.api.fortnox.entities3.ModesOfPayments;
 import org.notima.api.fortnox.entities3.Order;
 import org.notima.api.fortnox.entities3.OrderRow;
 import org.notima.api.fortnox.entities3.OrderSubset;
+import org.notima.api.fortnox.entities3.Offer;
+import org.notima.api.fortnox.entities3.OfferRow;
+import org.notima.api.fortnox.entities3.OfferSubset;
+import org.notima.api.fortnox.entities3.Offers;
 import org.notima.api.fortnox.entities3.Orders;
 import org.notima.api.fortnox.entities3.PreDefinedAccount;
 import org.notima.api.fortnox.entities3.PreDefinedAccountSubset;
@@ -687,6 +691,195 @@ public class FortnoxClient3 {
 			throw new FortnoxException(e);
 		}
 		
+	}
+
+	/**
+	 * Gets an offer.
+	 *
+	 * @param offerNo			The document number of the offer.
+	 * @return					The offer.
+	 * @throws Exception		If something goes wrong, ie the offer isn't found.
+	 */
+	public Offer getOffer(String offerNo) throws Exception {
+
+		String getStr = URLEncoder.encode(offerNo, "UTF-8");
+		StringBuffer result = callFortnox("/offers/" + getStr, null, null);
+		ErrorInformation e = checkIfError(result);
+		if (e!=null) {
+			throw new FortnoxException(e);
+		}
+		BufferedReader in = new BufferedReader(new InputStreamReader(new ByteArrayInputStream(result.toString().getBytes()), "UTF-8"));
+		return JAXB.unmarshal(in, Offer.class);
+
+	}
+
+	/**
+	 * Gets all offers matching the filter, all pages.
+	 *
+	 * @param filter			A filter (see FortnoxConstants.FILTER_OFFER_*), or null for all. Further
+	 * 							query parameters may follow, ie {@code "notcompleted&fromdate=2026-01-01"}.
+	 * @return					The offers.
+	 * @throws Exception		If something goes wrong.
+	 */
+	public Offers getOffers(String filter) throws Exception {
+
+		Offers r = getOffers(filter, 0);
+		if (r.getOfferSubset()==null) r.setOfferSubset(new ArrayList<OfferSubset>());
+		int currentPage = 1;
+		int totalPages = r.getTotalPages()!=null ? r.getTotalPages() : 1;
+		while (currentPage<totalPages) {
+			// Pause not to exceed call limit
+			Thread.sleep(100);
+			Offers subset = getOffers(filter, currentPage+1);
+			if (subset.getOfferSubset()!=null) r.getOfferSubset().addAll(subset.getOfferSubset());
+			currentPage = subset.getCurrentPage()!=null ? subset.getCurrentPage() : currentPage+1;
+		}
+		return r;
+
+	}
+
+	/**
+	 * Gets a page of offers matching the filter.
+	 *
+	 * @param filter			A filter, or null for all.
+	 * @param page				The page, 0 for the first.
+	 * @return					The offers of the page.
+	 * @throws Exception		If something goes wrong.
+	 */
+	public Offers getOffers(String filter, int page) throws Exception {
+
+		String getStr = "/offers/" + (filter!=null&&filter.trim().length()>0 ? "?filter=" + filter.trim() : "");
+		String param = (page>0 ? ((filter!=null&&filter.trim().length()>0 ? "&" : "?") + "page=" + page) : null);
+
+		StringBuffer result = callFortnox(getStr, param , null);
+		ErrorInformation e = checkIfError(result);
+		if (e!=null) {
+			throw new FortnoxException(e);
+		}
+		BufferedReader in = new BufferedReader(new InputStreamReader(new ByteArrayInputStream(result.toString().getBytes()), "UTF-8"));
+		return JAXB.unmarshal(in, Offers.class);
+
+	}
+
+	/**
+	 * Creates or updates an offer. If the offer has a document number it is updated,
+	 * otherwise a new offer is created.
+	 *
+	 * Read only fields (totals, calculated values etc.) must be null, set only
+	 * what should be written; see {@link FortnoxUtil#purgeOffer(Offer)}.
+	 *
+	 * @param offer				The offer to save.
+	 * @return					The offer as saved by Fortnox.
+	 * @throws Exception		If something goes wrong.
+	 */
+	public Offer setOffer(Offer offer) throws Exception {
+
+		StringWriter result = new StringWriter();
+		String offerDocumentNo = offer.getDocumentNumber()!=null ? offer.getDocumentNumber().trim() : null;
+
+		if (offer.getOfferRows()!=null && offer.getOfferRows().getOfferRow()!=null) {
+			for (OfferRow r : offer.getOfferRows().getOfferRow()) {
+				r.setTotal(null);
+				if (r.getDescription()!=null) {
+					r.setDescription(r.getDescription().replace('|', ';'));
+					r.setDescription(r.getDescription().substring(0, Math.min(r.getDescription().length(), 50)));
+					r.setDescription(FortnoxUtil.removeNonAllowedCharacters(r.getDescription()));
+				}
+				if (!useArticles) {
+					r.setArticleNumber(null);
+				}
+			}
+		}
+
+		JAXB.marshal(offer, result);
+
+		StringBuffer output = callFortnox("/offers" +
+				(offerDocumentNo!=null && offerDocumentNo.length()>0 ? "/" + offerDocumentNo : ""),
+				null,
+				result.getBuffer(),
+				null,
+				(offerDocumentNo!=null && offerDocumentNo.length()>0 ? "put" : null)
+				);
+
+		ErrorInformation e = checkIfError(output);
+		if (e!=null) {
+			logger.error(result.toString() + " : " + e.getMessage());
+			throw new FortnoxException(e);
+		}
+
+		Offer out = null;
+		if (output!=null && output.length()>0) {
+			BufferedReader in = new BufferedReader(new InputStreamReader(new ByteArrayInputStream(output.toString().getBytes()), "UTF-8"));
+			out = JAXB.unmarshal(in, Offer.class);
+		}
+		return out;
+	}
+
+	/**
+	 * Performs a PUT action on an offer (see FortnoxConstants.ACTION_OFFER_*).
+	 *
+	 * @param offerNo			The offer.
+	 * @param action			The action.
+	 * @return					The response: an offer, or for createorder an order and for
+	 * 							createinvoice an invoice.
+	 * @throws Exception		If something goes wrong.
+	 */
+	public String offerPutAction(String offerNo, String action) throws Exception {
+		return performAction(true, "offers", offerNo, action);
+	}
+
+	/**
+	 * Creates an order of an offer. Fortnox sets the offer's OrderReference.
+	 *
+	 * @param offerNo			The offer.
+	 * @return					The order created.
+	 * @throws Exception		If something goes wrong.
+	 */
+	public Order createOrderFromOffer(String offerNo) throws Exception {
+		String result = offerPutAction(offerNo, FortnoxConstants.ACTION_OFFER_CREATEORDER);
+		BufferedReader in = new BufferedReader(new InputStreamReader(new ByteArrayInputStream(result.getBytes()), "UTF-8"));
+		return JAXB.unmarshal(in, Order.class);
+	}
+
+	/**
+	 * Creates an invoice of an offer directly, without an order.
+	 *
+	 * @param offerNo			The offer.
+	 * @return					The invoice created.
+	 * @throws Exception		If something goes wrong.
+	 */
+	public Invoice createInvoiceFromOffer(String offerNo) throws Exception {
+		String result = offerPutAction(offerNo, FortnoxConstants.ACTION_OFFER_CREATEINVOICE);
+		BufferedReader in = new BufferedReader(new InputStreamReader(new ByteArrayInputStream(result.getBytes()), "UTF-8"));
+		return JAXB.unmarshal(in, Invoice.class);
+	}
+
+	/**
+	 * Cancels an offer.
+	 *
+	 * @param offerNo			The offer.
+	 * @return					The cancelled offer.
+	 * @throws Exception		If something goes wrong.
+	 */
+	public Offer cancelOffer(String offerNo) throws Exception {
+		return offerFromAction(offerNo, FortnoxConstants.ACTION_OFFER_CANCEL);
+	}
+
+	/**
+	 * Marks an offer as sent (externalprint), ie when it's sent by other means than Fortnox.
+	 *
+	 * @param offerNo			The offer.
+	 * @return					The offer.
+	 * @throws Exception		If something goes wrong.
+	 */
+	public Offer setOfferSent(String offerNo) throws Exception {
+		return offerFromAction(offerNo, FortnoxConstants.ACTION_OFFER_EXTERNALPRINT);
+	}
+
+	private Offer offerFromAction(String offerNo, String action) throws Exception {
+		String result = offerPutAction(offerNo, action);
+		BufferedReader in = new BufferedReader(new InputStreamReader(new ByteArrayInputStream(result.getBytes()), "UTF-8"));
+		return JAXB.unmarshal(in, Offer.class);
 	}
 
 	/**
